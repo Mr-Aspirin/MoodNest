@@ -1,0 +1,58 @@
+# OS / Editor
+.DS_Store
+Thumbs.db
+Desktop.ini
+
+# JetBrains / Android Studio
+.idea/
+*.iml
+local.properties
+captures/
+.android/
+**/.kotlin/
+
+# Gradle / Android build outputs
+.gradle/
+**/build/
+client/.cxx/
+client/app/release/
+client/app/debug/
+
+# Android signing / secrets
+*.jks
+*.keystore
+keystore.properties
+
+# Python
+__pycache__/
+*.py[cod]
+*.pyo
+*.pyd
+.python-version
+
+# Python virtual environments
+server/.venv/
+server/venv/
+.venv/
+venv/
+env/
+ENV/
+
+# Python tooling caches
+.pytest_cache/
+.mypy_cache/
+.ruff_cache/
+.coverage
+.coverage.*
+htmlcov/
+
+# Server runtime files
+*.log
+server/*.db
+server/*.sqlite3
+server/.env
+server/.env.*
+!server/.env.example
+
+# Uvicorn / FastAPI temp
+.cache/
