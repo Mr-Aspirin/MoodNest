@@ -27,6 +27,7 @@ data class AuthDraft(
     val displayName: String = "",
     val email: String = "",
     val password: String = "",
+    val confirmPassword: String = "",
 )
 
 data class AccountDraft(

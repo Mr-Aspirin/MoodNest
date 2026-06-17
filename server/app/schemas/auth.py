@@ -1,6 +1,6 @@
 from datetime import datetime
 
-from pydantic import BaseModel, EmailStr, Field, model_validator
+from pydantic import BaseModel, EmailStr, Field, field_validator, model_validator
 
 
 class UserRegisterRequest(BaseModel):
@@ -8,16 +8,52 @@ class UserRegisterRequest(BaseModel):
     password: str = Field(min_length=6, max_length=128)
     display_name: str = Field(min_length=1, max_length=100)
 
+    @field_validator("email", mode="before")
+    @classmethod
+    def normalize_email(cls, value: str) -> str:
+        if isinstance(value, str):
+            value = value.strip()
+            if not value:
+                raise ValueError("请输入邮箱地址。")
+        return value
+
+    @field_validator("display_name", mode="before")
+    @classmethod
+    def normalize_display_name(cls, value: str) -> str:
+        if isinstance(value, str):
+            value = value.strip()
+            if not value:
+                raise ValueError("请输入昵称。")
+        return value
+
 
 class UserLoginRequest(BaseModel):
     email: EmailStr
     password: str = Field(min_length=6, max_length=128)
+
+    @field_validator("email", mode="before")
+    @classmethod
+    def normalize_login_email(cls, value: str) -> str:
+        if isinstance(value, str):
+            value = value.strip()
+            if not value:
+                raise ValueError("请输入邮箱地址。")
+        return value
 
 
 class UserProfileUpdateRequest(BaseModel):
     display_name: str = Field(min_length=1, max_length=100)
     current_password: str | None = Field(default=None, min_length=6, max_length=128)
     new_password: str | None = Field(default=None, min_length=6, max_length=128)
+
+    @field_validator("display_name", mode="before")
+    @classmethod
+    def normalize_profile_display_name(cls, value: str) -> str:
+        if isinstance(value, str):
+            value = value.strip()
+            if not value:
+                raise ValueError("请输入昵称。")
+        return value
 
     @model_validator(mode="after")
     def validate_password_change(self) -> "UserProfileUpdateRequest":

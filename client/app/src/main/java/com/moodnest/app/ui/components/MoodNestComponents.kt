@@ -1,7 +1,9 @@
 package com.moodnest.app.ui.components
 
+import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.background
+import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -18,7 +20,10 @@ import androidx.compose.material3.AssistChip
 import androidx.compose.material3.CardDefaults
 import androidx.compose.material3.ElevatedCard
 import androidx.compose.material3.FilterChip
+import androidx.compose.material3.ListItem
 import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.Slider
+import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.ui.Alignment
@@ -28,16 +33,19 @@ import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.StrokeCap
 import androidx.compose.ui.graphics.drawscope.Stroke
+import androidx.compose.ui.text.TextStyle
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import com.moodnest.app.model.EmotionDistribution
 import com.moodnest.app.model.TrendPoint
+import kotlin.math.roundToInt
 
 @Composable
 fun SectionCard(
     title: String,
     subtitle: String? = null,
     modifier: Modifier = Modifier,
+    titleTextStyle: TextStyle = MaterialTheme.typography.titleLarge,
     content: @Composable ColumnScope.() -> Unit,
 ) {
     ElevatedCard(
@@ -45,16 +53,16 @@ fun SectionCard(
         colors = CardDefaults.elevatedCardColors(
             containerColor = MaterialTheme.colorScheme.surface,
         ),
-        shape = RoundedCornerShape(28.dp),
+        elevation = CardDefaults.elevatedCardElevation(defaultElevation = 2.dp),
+        shape = RoundedCornerShape(24.dp),
     ) {
         Column(
             modifier = Modifier.padding(20.dp),
-            verticalArrangement = Arrangement.spacedBy(14.dp),
+            verticalArrangement = Arrangement.spacedBy(12.dp),
             content = {
                 Text(
                     text = title,
-                    style = MaterialTheme.typography.titleLarge,
-                    fontWeight = FontWeight.SemiBold,
+                    style = titleTextStyle,
                 )
                 subtitle?.let {
                     Text(
@@ -94,15 +102,45 @@ fun ScoreSelector(
     selectedScore: Int,
     onScoreSelected: (Int) -> Unit,
 ) {
-    FlowRow(
-        horizontalArrangement = Arrangement.spacedBy(8.dp),
-        verticalArrangement = Arrangement.spacedBy(8.dp),
+    Column(
+        verticalArrangement = Arrangement.spacedBy(12.dp),
     ) {
-        (1..10).forEach { score ->
-            FilterChip(
-                selected = selectedScore == score,
-                onClick = { onScoreSelected(score) },
-                label = { Text(score.toString()) },
+        Row(
+            modifier = Modifier.fillMaxWidth(),
+            horizontalArrangement = Arrangement.SpaceBetween,
+            verticalAlignment = Alignment.CenterVertically,
+        ) {
+            Text(
+                text = "1",
+                style = MaterialTheme.typography.labelLarge,
+                color = MaterialTheme.colorScheme.onSurfaceVariant,
+            )
+            Text(
+                text = "$selectedScore / 10",
+                style = MaterialTheme.typography.headlineSmall,
+                color = MaterialTheme.colorScheme.primary,
+            )
+            Text(
+                text = "10",
+                style = MaterialTheme.typography.labelLarge,
+                color = MaterialTheme.colorScheme.onSurfaceVariant,
+            )
+        }
+        Slider(
+            value = selectedScore.toFloat(),
+            onValueChange = { value -> onScoreSelected(value.roundToInt().coerceIn(1, 10)) },
+            valueRange = 1f..10f,
+            steps = 8,
+        )
+        Surface(
+            color = MaterialTheme.colorScheme.primaryContainer,
+            contentColor = MaterialTheme.colorScheme.onPrimaryContainer,
+            shape = RoundedCornerShape(16.dp),
+        ) {
+            Text(
+                text = moodScoreDescription(selectedScore),
+                modifier = Modifier.padding(horizontal = 14.dp, vertical = 12.dp),
+                style = MaterialTheme.typography.bodyMedium,
             )
         }
     }
@@ -220,15 +258,7 @@ fun TrendLineChart(
 fun MetricPill(label: String, value: String) {
     Row(
         modifier = Modifier
-            .background(
-                brush = Brush.horizontalGradient(
-                    listOf(
-                        MaterialTheme.colorScheme.primary.copy(alpha = 0.12f),
-                        MaterialTheme.colorScheme.secondary.copy(alpha = 0.16f),
-                    ),
-                ),
-                shape = RoundedCornerShape(22.dp),
-            )
+            .background(MaterialTheme.colorScheme.secondaryContainer, RoundedCornerShape(22.dp))
             .padding(horizontal = 14.dp, vertical = 10.dp),
         horizontalArrangement = Arrangement.spacedBy(10.dp),
         verticalAlignment = Alignment.CenterVertically,
@@ -250,5 +280,57 @@ fun MetricPill(label: String, value: String) {
                 fontWeight = FontWeight.SemiBold,
             )
         }
+    }
+}
+
+@Composable
+fun PreferenceActionRow(
+    title: String,
+    supportingText: String,
+    modifier: Modifier = Modifier,
+    trailingText: String? = null,
+    onClick: () -> Unit,
+) {
+    Surface(
+        modifier = modifier.fillMaxWidth(),
+        shape = RoundedCornerShape(20.dp),
+        color = MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.45f),
+        border = BorderStroke(1.dp, MaterialTheme.colorScheme.outline.copy(alpha = 0.18f)),
+    ) {
+        ListItem(
+            modifier = Modifier.clickable(onClick = onClick),
+            headlineContent = {
+                Text(
+                    text = title,
+                    style = MaterialTheme.typography.titleMedium,
+                )
+            },
+            supportingContent = {
+                Text(
+                    text = supportingText,
+                    style = MaterialTheme.typography.bodyMedium,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                )
+            },
+            trailingContent = {
+                trailingText?.let {
+                    Text(
+                        text = it,
+                        style = MaterialTheme.typography.labelLarge,
+                        color = MaterialTheme.colorScheme.primary,
+                    )
+                }
+            },
+        )
+    }
+}
+
+private fun moodScoreDescription(score: Int): String {
+    return when (score) {
+        in 1..2 -> "今天有点难熬，先允许自己慢一点。"
+        in 3..4 -> "状态偏低，适合先照顾好情绪和精力。"
+        in 5..6 -> "整体还算平稳，可以写下最在意的一件事。"
+        in 7..8 -> "状态不错，也许有一些让你安心或满足的片段。"
+        else -> "今天有不少亮色，记下来会更容易延续这份好心情。"
     }
 }

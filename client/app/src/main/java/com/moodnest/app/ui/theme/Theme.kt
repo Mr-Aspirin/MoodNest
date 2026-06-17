@@ -8,34 +8,50 @@ import androidx.compose.material3.dynamicDarkColorScheme
 import androidx.compose.material3.dynamicLightColorScheme
 import androidx.compose.material3.lightColorScheme
 import androidx.compose.runtime.Composable
-import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.platform.LocalContext
 
 private val DarkColorScheme = darkColorScheme(
-    primary = DewGreen,
-    secondary = MistBlue,
-    tertiary = WarmSand,
-    background = NightPine,
-    surface = Color(0xFF294049),
-    onPrimary = NightPine,
-    onSecondary = NightPine,
-    onBackground = SoftIvory,
-    onSurface = SoftIvory,
+    primary = NestPrimaryDark,
+    onPrimary = NestOnPrimaryDark,
+    primaryContainer = NestPrimaryContainerDark,
+    onPrimaryContainer = NestOnPrimaryContainerDark,
+    secondary = NestSecondaryDark,
+    onSecondary = NestOnSecondaryDark,
+    secondaryContainer = NestSecondaryContainerDark,
+    onSecondaryContainer = NestOnSecondaryContainerDark,
+    tertiary = NestTertiaryDark,
+    onTertiary = NestOnTertiaryDark,
+    tertiaryContainer = NestTertiaryContainerDark,
+    onTertiaryContainer = NestOnTertiaryContainerDark,
+    background = NestBackgroundDark,
+    onBackground = NestOnBackgroundDark,
+    surface = NestSurfaceDark,
+    onSurface = NestOnSurfaceDark,
+    surfaceVariant = NestSurfaceVariantDark,
+    onSurfaceVariant = NestOnSurfaceVariantDark,
+    outline = NestOutlineDark,
 )
 
 private val LightColorScheme = lightColorScheme(
-    primary = SageGreen,
-    secondary = BerryInk,
-    tertiary = WarmSand,
-    background = SoftIvory,
-    surface = Color.White,
-    surfaceVariant = CloudGray,
-    primaryContainer = DewGreen,
-    secondaryContainer = MistBlue,
-    onPrimary = Color.White,
-    onSecondary = Color.White,
-    onBackground = NightPine,
-    onSurface = NightPine,
+    primary = NestPrimary,
+    onPrimary = NestOnPrimary,
+    primaryContainer = NestPrimaryContainer,
+    onPrimaryContainer = NestOnPrimaryContainer,
+    secondary = NestSecondary,
+    onSecondary = NestOnSecondary,
+    secondaryContainer = NestSecondaryContainer,
+    onSecondaryContainer = NestOnSecondaryContainer,
+    tertiary = NestTertiary,
+    onTertiary = NestOnTertiary,
+    tertiaryContainer = NestTertiaryContainer,
+    onTertiaryContainer = NestOnTertiaryContainer,
+    background = NestBackground,
+    onBackground = NestOnBackground,
+    surface = NestSurface,
+    onSurface = NestOnSurface,
+    surfaceVariant = NestSurfaceVariant,
+    onSurfaceVariant = NestOnSurfaceVariant,
+    outline = NestOutline,
 )
 
 @Composable
@@ -58,6 +74,6 @@ fun MoodNestTheme(
     MaterialTheme(
         colorScheme = colorScheme,
         typography = Typography,
-        content = content
+        content = content,
     )
 }

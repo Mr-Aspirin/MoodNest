@@ -74,6 +74,10 @@ class MoodNestViewModel(
         _uiState.update { it.copy(authDraft = it.authDraft.copy(password = value)) }
     }
 
+    fun updateAuthConfirmPassword(value: String) {
+        _uiState.update { it.copy(authDraft = it.authDraft.copy(confirmPassword = value)) }
+    }
+
     fun updateAccountDisplayName(value: String) {
         _uiState.update { it.copy(accountDraft = it.accountDraft.copy(displayName = value)) }
     }
@@ -91,8 +95,9 @@ class MoodNestViewModel(
         val email = state.authDraft.email.trim()
         val password = state.authDraft.password
         val displayName = state.authDraft.displayName.trim()
-        if (email.isBlank() || password.isBlank() || (state.authMode == AuthMode.Register && displayName.isBlank())) {
-            _uiState.update { it.copy(errorMessage = state.authMode.incompleteFormMessage()) }
+        val validationMessage = state.authDraft.validationMessage(state.authMode)
+        if (validationMessage != null) {
+            _uiState.update { it.copy(errorMessage = validationMessage) }
             return
         }
 
@@ -112,7 +117,7 @@ class MoodNestViewModel(
                         authDraft = AuthDraft(),
                         currentUser = session.user,
                         accessToken = session.accessToken,
-                        infoMessage = if (state.authMode == AuthMode.Login) "欢迎回来。" else "账号已创建，欢迎来到心晴。",
+                        infoMessage = if (state.authMode == AuthMode.Login) "登录成功。" else "注册成功，欢迎来到心晴。",
                     )
                 }
                 refreshAll()
@@ -214,7 +219,7 @@ class MoodNestViewModel(
                         isSubmitting = false,
                         draft = EntryDraft(),
                         infoMessage = "已记录今天的心情，也收到了 Mood 的回应。",
-                        selectedTab = MoodNestTab.History,
+                        selectedTab = MoodNestTab.Journal,
                     )
                 }
                 refreshHistoryForDate(_uiState.value.historyDateFilter.ifBlank { null })
@@ -453,10 +458,43 @@ private fun JsonElement?.toReadableApiMessage(): String? = when (this) {
     else -> null
 }?.takeIf { it.isNotBlank() }
 
-private fun AuthMode.incompleteFormMessage(): String {
-    return if (this == AuthMode.Login) "请先填写完整的登录信息。" else "请先填写完整的注册信息。"
-}
-
 private fun AuthMode.failureMessage(): String {
     return if (this == AuthMode.Login) "登录失败，请稍后再试。" else "注册失败，请稍后再试。"
+}
+
+private fun AuthDraft.validationMessage(mode: AuthMode): String? {
+    val trimmedEmail = email.trim()
+    val trimmedDisplayName = displayName.trim()
+
+    if (mode == AuthMode.Register && trimmedDisplayName.isBlank()) {
+        return "请输入昵称。"
+    }
+    if (trimmedEmail.isBlank()) {
+        return "请输入邮箱地址。"
+    }
+    if (!trimmedEmail.isValidEmail()) {
+        return "请输入正确的邮箱地址。"
+    }
+    if (password.isBlank()) {
+        return "请输入密码。"
+    }
+    if (password.length < 6) {
+        return "密码至少需要 6 位。"
+    }
+    if (mode == AuthMode.Register && trimmedDisplayName.length > 100) {
+        return "昵称最多不能超过 100 个字符。"
+    }
+    if (mode == AuthMode.Register) {
+        if (confirmPassword.isBlank()) {
+            return "请再次输入密码。"
+        }
+        if (password != confirmPassword) {
+            return "两次输入的密码不一致。"
+        }
+    }
+    return null
+}
+
+private fun String.isValidEmail(): Boolean {
+    return android.util.Patterns.EMAIL_ADDRESS.matcher(this).matches()
 }

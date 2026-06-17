@@ -1,6 +1,7 @@
 import unittest
 
 from fastapi import HTTPException
+from pydantic import ValidationError
 
 from app.schemas.auth import UserLoginRequest, UserProfileUpdateRequest, UserRegisterRequest
 from app.services.auth_service import AuthService
@@ -96,6 +97,26 @@ class AuthServiceTests(unittest.TestCase):
 
         self.assertEqual(context.exception.status_code, 409)
         self.assertEqual(context.exception.detail, "该邮箱已注册。")
+
+    def test_register_rejects_blank_display_name(self) -> None:
+        with self.assertRaises(ValidationError) as context:
+            UserRegisterRequest(
+                email="tester@example.com",
+                password="secret123",
+                display_name="   ",
+            )
+
+        self.assertIn("请输入昵称。", str(context.exception))
+
+    def test_register_rejects_blank_email(self) -> None:
+        with self.assertRaises(ValidationError) as context:
+            UserRegisterRequest(
+                email="   ",
+                password="secret123",
+                display_name="Tester",
+            )
+
+        self.assertIn("请输入邮箱地址。", str(context.exception))
 
     def test_login_rejects_wrong_password(self) -> None:
         self.service.register(

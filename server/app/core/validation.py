@@ -17,6 +17,12 @@ FIELD_NAMES_ZH: dict[str, str] = {
     "summary": "摘要",
 }
 
+AUTH_REQUIRED_MESSAGES: dict[str, str] = {
+    "email": "请输入邮箱地址。",
+    "password": "请输入密码。",
+    "display_name": "请输入昵称。",
+}
+
 # ── 校验错误类型 → 中文模板 ────────────────────────────────────
 _ERROR_TEMPLATES: dict[str, str] = {
     "missing": "{field}为必填项。",
@@ -43,10 +49,15 @@ def _translate_error(err: dict) -> str:
     field_key = str(loc[-1]) if loc else ""
     field_name = FIELD_NAMES_ZH.get(field_key, field_key or "输入")
 
+    if err_type == "missing" and field_key in AUTH_REQUIRED_MESSAGES:
+        return AUTH_REQUIRED_MESSAGES[field_key]
+
     # 邮箱格式特殊处理
     msg_en = err.get("msg", "")
     if field_key == "email" and err_type in ("value_error", "url_parsing"):
-        return "邮箱格式不正确。"
+        if any("一" <= c <= "鿿" for c in msg_en):
+            return msg_en
+        return "请输入正确的邮箱地址。"
 
     template = _ERROR_TEMPLATES.get(err_type)
     if template:
