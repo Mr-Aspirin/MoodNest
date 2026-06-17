@@ -75,7 +75,28 @@ cd server
 python create_database.py
 ```
 
-### 2. 启动服务端
+### 2. 执行数据库迁移
+
+```powershell
+cd server
+alembic upgrade head
+```
+
+### 3. 可选：插入演示数据
+
+```powershell
+cd server
+python seed_demo_data.py
+```
+
+默认会创建两个演示账号：
+
+- `demo1@example.com` / `secret123`
+- `demo2@example.com` / `secret123`
+
+脚本只会在当前库里还没有用户时插入演示数据，重复执行不会重复灌入。
+
+### 4. 启动服务端
 
 ```powershell
 cd server
@@ -84,7 +105,7 @@ python run.py
 
 默认监听端口为 `8000`。
 
-### 3. 构建客户端
+### 5. 构建客户端
 
 ```powershell
 cd client
@@ -100,6 +121,16 @@ Debug APK 输出路径：
 ```powershell
 cd server
 python -m unittest discover -s tests
+```
+
+## 标准开发流程
+
+```powershell
+cd server
+python create_database.py
+alembic upgrade head
+python seed_demo_data.py   # 可选
+python run.py
 ```
 
 ## 主要接口

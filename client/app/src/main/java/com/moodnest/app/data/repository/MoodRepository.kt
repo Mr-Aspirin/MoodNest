@@ -66,6 +66,11 @@ class MoodRepository(
         return created.toModel()
     }
 
+    suspend fun deleteEntry(entryId: Int) {
+        api.deleteEntry(entryId)
+        dao.deleteById(entryId)
+    }
+
     suspend fun loadTrendSummary(days: Int): TrendSummary {
         val trend = api.getTrends(days)
         return TrendSummary(

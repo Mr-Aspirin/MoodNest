@@ -7,7 +7,13 @@ from passlib.context import CryptContext
 from app.core.config import Settings
 from app.models.user import User
 from app.repositories.user_repository import UserRepository
-from app.schemas.auth import AuthTokenResponse, UserLoginRequest, UserProfileResponse, UserRegisterRequest
+from app.schemas.auth import (
+    AuthTokenResponse,
+    UserLoginRequest,
+    UserProfileResponse,
+    UserProfileUpdateRequest,
+    UserRegisterRequest,
+)
 
 
 class AuthService:
@@ -61,6 +67,20 @@ class AuthService:
         if user is None or not user.is_active:
             raise HTTPException(status_code=status.HTTP_401_UNAUTHORIZED, detail="当前用户不存在或已失效。")
         return user
+
+    def update_profile(self, user: User, payload: UserProfileUpdateRequest) -> UserProfileResponse:
+        password_hash: str | None = None
+        if payload.current_password and payload.new_password:
+            if not self.password_context.verify(payload.current_password, user.password_hash):
+                raise HTTPException(status_code=status.HTTP_400_BAD_REQUEST, detail="当前密码不正确。")
+            password_hash = self.password_context.hash(payload.new_password)
+
+        updated = self.user_repository.update_profile(
+            user=user,
+            display_name=payload.display_name,
+            password_hash=password_hash,
+        )
+        return UserProfileResponse.model_validate(updated)
 
     def _build_auth_response(self, user: User) -> AuthTokenResponse:
         expires_at = datetime.now(UTC) + timedelta(minutes=self.settings.jwt_access_token_expire_minutes)

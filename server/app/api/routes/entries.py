@@ -1,6 +1,6 @@
 from datetime import date
 
-from fastapi import APIRouter, Depends
+from fastapi import APIRouter, Depends, Response, status
 
 from app.api.deps import get_current_user, get_mood_entry_service
 from app.api.serializers import serialize_entries, serialize_entry
@@ -40,3 +40,13 @@ def get_trends(
 ) -> TrendSummary:
     days = min(max(days, 3), 30)
     return service.build_trend_summary(user, days)
+
+
+@router.delete("/{entry_id}", status_code=status.HTTP_204_NO_CONTENT)
+def delete_entry(
+    entry_id: int,
+    user: User = Depends(get_current_user),
+    service: MoodEntryService = Depends(get_mood_entry_service),
+) -> Response:
+    service.delete_entry(user, entry_id)
+    return Response(status_code=status.HTTP_204_NO_CONTENT)

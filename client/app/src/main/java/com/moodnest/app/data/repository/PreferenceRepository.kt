@@ -72,6 +72,15 @@ class PreferenceRepository(private val context: Context) {
         }
     }
 
+    suspend fun updateCurrentUser(user: AuthUser) {
+        context.dataStore.edit { preferences ->
+            preferences[Keys.userId] = user.id
+            preferences[Keys.userEmail] = user.email
+            preferences[Keys.userDisplayName] = user.displayName
+            preferences[Keys.userCreatedAt] = user.createdAt
+        }
+    }
+
     suspend fun clearSession() {
         context.dataStore.edit { preferences ->
             preferences.remove(Keys.accessToken)

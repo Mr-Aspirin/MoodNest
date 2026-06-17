@@ -1,9 +1,11 @@
 package com.moodnest.app.data.remote
 
 import retrofit2.http.Body
+import retrofit2.http.DELETE
 import retrofit2.http.GET
 import retrofit2.http.POST
 import retrofit2.http.PUT
+import retrofit2.http.Path
 import retrofit2.http.Query
 
 interface MoodNestApi {
@@ -19,6 +21,9 @@ interface MoodNestApi {
     @GET("api/auth/me")
     suspend fun getProfile(): AuthUserDto
 
+    @PUT("api/auth/me")
+    suspend fun updateProfile(@Body body: UpdateProfileRequestDto): AuthUserDto
+
     @GET("api/entries")
     suspend fun getEntries(
         @Query("date") date: String? = null,
@@ -27,6 +32,9 @@ interface MoodNestApi {
 
     @POST("api/entries")
     suspend fun createEntry(@Body body: MoodEntryRequestDto): MoodEntryDto
+
+    @DELETE("api/entries/{entryId}")
+    suspend fun deleteEntry(@Path("entryId") entryId: Int)
 
     @GET("api/entries/trends")
     suspend fun getTrends(@Query("days") days: Int): TrendSummaryDto

@@ -1,22 +1,22 @@
 package com.moodnest.app.worker
 
+import android.app.AlarmManager
+import android.app.PendingIntent
 import android.content.Context
-import androidx.work.ExistingWorkPolicy
-import androidx.work.OneTimeWorkRequestBuilder
-import androidx.work.WorkManager
+import android.content.Intent
 import com.moodnest.app.model.ReminderConfig
 import java.time.Duration
 import java.time.LocalDateTime
 import java.time.LocalTime
-import java.util.concurrent.TimeUnit
 
 object ReminderScheduler {
-    private const val UNIQUE_WORK_NAME = "moodnest_daily_reminder"
+    private const val requestCode = 2001
 
     fun schedule(context: Context, reminder: ReminderConfig) {
-        val workManager = WorkManager.getInstance(context)
+        val alarmManager = context.getSystemService(Context.ALARM_SERVICE) as AlarmManager
+        val pendingIntent = buildPendingIntent(context)
+        alarmManager.cancel(pendingIntent)
         if (!reminder.enabled) {
-            workManager.cancelUniqueWork(UNIQUE_WORK_NAME)
             return
         }
 
@@ -26,14 +26,26 @@ object ReminderScheduler {
         if (!nextRun.isAfter(now)) {
             nextRun = nextRun.plusDays(1)
         }
-        val delay = Duration.between(now, nextRun).toMillis().coerceAtLeast(0L)
-        val request = OneTimeWorkRequestBuilder<ReminderWorker>()
-            .setInitialDelay(delay, TimeUnit.MILLISECONDS)
-            .build()
-        workManager.enqueueUniqueWork(UNIQUE_WORK_NAME, ExistingWorkPolicy.REPLACE, request)
+        val triggerAtMillis = System.currentTimeMillis() + Duration.between(now, nextRun).toMillis().coerceAtLeast(0L)
+        alarmManager.setAndAllowWhileIdle(
+            AlarmManager.RTC_WAKEUP,
+            triggerAtMillis,
+            pendingIntent,
+        )
     }
 
     fun cancel(context: Context) {
-        WorkManager.getInstance(context).cancelUniqueWork(UNIQUE_WORK_NAME)
+        val alarmManager = context.getSystemService(Context.ALARM_SERVICE) as AlarmManager
+        alarmManager.cancel(buildPendingIntent(context))
+    }
+
+    private fun buildPendingIntent(context: Context): PendingIntent {
+        val intent = Intent(context, ReminderReceiver::class.java)
+        return PendingIntent.getBroadcast(
+            context,
+            requestCode,
+            intent,
+            PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE,
+        )
     }
 }

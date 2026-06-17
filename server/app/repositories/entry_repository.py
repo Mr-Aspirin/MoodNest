@@ -46,3 +46,15 @@ class MoodEntryRepository:
             .order_by(MoodEntry.created_at.asc())
         )
         return list(self.db.scalars(stmt).unique())
+
+    def get_by_id(self, user: User, entry_id: int) -> MoodEntry | None:
+        stmt: Select[tuple[MoodEntry]] = (
+            select(MoodEntry)
+            .options(joinedload(MoodEntry.analysis))
+            .where(MoodEntry.id == entry_id, MoodEntry.user_id == user.id)
+        )
+        return self.db.scalar(stmt)
+
+    def delete(self, entry: MoodEntry) -> None:
+        self.db.delete(entry)
+        self.db.commit()

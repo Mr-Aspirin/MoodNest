@@ -3,6 +3,7 @@ package com.moodnest.app.data.repository
 import com.moodnest.app.data.remote.LoginRequestDto
 import com.moodnest.app.data.remote.MoodNestApi
 import com.moodnest.app.data.remote.RegisterRequestDto
+import com.moodnest.app.data.remote.UpdateProfileRequestDto
 import com.moodnest.app.model.AuthSession
 import com.moodnest.app.model.AuthUser
 
@@ -39,6 +40,23 @@ class AuthRepository(
             accessToken = response.accessToken,
             user = user,
         )
+    }
+
+    suspend fun updateProfile(
+        displayName: String,
+        currentPassword: String? = null,
+        newPassword: String? = null,
+    ): AuthUser {
+        val response = api.updateProfile(
+            UpdateProfileRequestDto(
+                displayName = displayName.trim(),
+                currentPassword = currentPassword?.takeIf { it.isNotBlank() },
+                newPassword = newPassword?.takeIf { it.isNotBlank() },
+            ),
+        )
+        val user = response.toModel()
+        preferenceRepository.updateCurrentUser(user)
+        return user
     }
 
     suspend fun logout() {

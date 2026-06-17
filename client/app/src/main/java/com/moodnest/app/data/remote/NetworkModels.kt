@@ -89,6 +89,13 @@ data class LoginRequestDto(
 )
 
 @Serializable
+data class UpdateProfileRequestDto(
+    @SerialName("display_name") val displayName: String,
+    @SerialName("current_password") val currentPassword: String? = null,
+    @SerialName("new_password") val newPassword: String? = null,
+)
+
+@Serializable
 data class AuthUserDto(
     @SerialName("id") val id: Int,
     @SerialName("email") val email: String,

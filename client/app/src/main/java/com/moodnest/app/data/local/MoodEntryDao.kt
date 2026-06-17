@@ -17,6 +17,9 @@ interface MoodEntryDao {
     @Insert(onConflict = OnConflictStrategy.REPLACE)
     suspend fun upsert(entry: MoodEntryEntity)
 
+    @Query("DELETE FROM cached_mood_entries WHERE id = :entryId")
+    suspend fun deleteById(entryId: Int)
+
     @Query("DELETE FROM cached_mood_entries")
     suspend fun clear()
 }

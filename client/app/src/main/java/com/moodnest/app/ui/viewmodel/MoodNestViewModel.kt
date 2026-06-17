@@ -8,6 +8,7 @@ import com.moodnest.app.data.repository.PreferenceRepository
 import com.moodnest.app.model.ReminderConfig
 import com.moodnest.app.ui.state.AuthDraft
 import com.moodnest.app.ui.state.AuthMode
+import com.moodnest.app.ui.state.AccountDraft
 import com.moodnest.app.ui.state.EntryDraft
 import com.moodnest.app.ui.state.MoodNestTab
 import com.moodnest.app.ui.state.MoodNestUiState
@@ -16,6 +17,14 @@ import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.launch
+import kotlinx.serialization.json.Json
+import kotlinx.serialization.json.JsonArray
+import kotlinx.serialization.json.JsonElement
+import kotlinx.serialization.json.JsonObject
+import kotlinx.serialization.json.JsonPrimitive
+import kotlinx.serialization.json.contentOrNull
+import kotlinx.serialization.json.jsonObject
+import kotlinx.serialization.json.jsonPrimitive
 import retrofit2.HttpException
 import java.time.LocalDate
 
@@ -65,13 +74,25 @@ class MoodNestViewModel(
         _uiState.update { it.copy(authDraft = it.authDraft.copy(password = value)) }
     }
 
+    fun updateAccountDisplayName(value: String) {
+        _uiState.update { it.copy(accountDraft = it.accountDraft.copy(displayName = value)) }
+    }
+
+    fun updateCurrentPassword(value: String) {
+        _uiState.update { it.copy(accountDraft = it.accountDraft.copy(currentPassword = value)) }
+    }
+
+    fun updateNewPassword(value: String) {
+        _uiState.update { it.copy(accountDraft = it.accountDraft.copy(newPassword = value)) }
+    }
+
     fun submitAuth() {
         val state = _uiState.value
         val email = state.authDraft.email.trim()
         val password = state.authDraft.password
         val displayName = state.authDraft.displayName.trim()
         if (email.isBlank() || password.isBlank() || (state.authMode == AuthMode.Register && displayName.isBlank())) {
-            _uiState.update { it.copy(errorMessage = "请先把登录信息填写完整。") }
+            _uiState.update { it.copy(errorMessage = state.authMode.incompleteFormMessage()) }
             return
         }
 
@@ -97,7 +118,10 @@ class MoodNestViewModel(
                 refreshAll()
             }.onFailure { error ->
                 _uiState.update {
-                    it.copy(isAuthenticating = false, errorMessage = error.readableMessage("登录失败，请稍后再试。"))
+                    it.copy(
+                        isAuthenticating = false,
+                        errorMessage = error.readableMessage(state.authMode.failureMessage()),
+                    )
                 }
             }
         }
@@ -216,6 +240,70 @@ class MoodNestViewModel(
         }
     }
 
+    fun deleteHistoryEntry(entryId: Int) {
+        viewModelScope.launch {
+            _uiState.update { it.copy(isDeletingEntry = true, errorMessage = null) }
+            runCatching {
+                moodRepository.deleteEntry(entryId)
+            }.onSuccess {
+                _uiState.update { it.copy(isDeletingEntry = false, infoMessage = "记录已删除。") }
+                refreshHistoryForDate(_uiState.value.historyDateFilter.ifBlank { null })
+                loadTrends(_uiState.value.trendDays)
+            }.onFailure { error ->
+                _uiState.update {
+                    it.copy(
+                        isDeletingEntry = false,
+                        errorMessage = error.readableMessage("删除记录失败。"),
+                    )
+                }
+            }
+        }
+    }
+
+    fun updateAccountProfile() {
+        val state = _uiState.value
+        val displayName = state.accountDraft.displayName.trim()
+        val currentPassword = state.accountDraft.currentPassword
+        val newPassword = state.accountDraft.newPassword
+
+        if (displayName.isBlank()) {
+            _uiState.update { it.copy(errorMessage = "昵称不能为空。") }
+            return
+        }
+        val wantsPasswordChange = currentPassword.isNotBlank() || newPassword.isNotBlank()
+        if (wantsPasswordChange && (currentPassword.isBlank() || newPassword.isBlank())) {
+            _uiState.update { it.copy(errorMessage = "修改密码时，请同时填写当前密码和新密码。") }
+            return
+        }
+
+        viewModelScope.launch {
+            _uiState.update { it.copy(isUpdatingAccount = true, errorMessage = null) }
+            runCatching {
+                authRepository.updateProfile(
+                    displayName = displayName,
+                    currentPassword = currentPassword,
+                    newPassword = newPassword,
+                )
+            }.onSuccess { user ->
+                _uiState.update {
+                    it.copy(
+                        currentUser = user,
+                        accountDraft = AccountDraft(displayName = user.displayName),
+                        isUpdatingAccount = false,
+                        infoMessage = if (wantsPasswordChange) "账号信息和密码已更新。" else "昵称已更新。",
+                    )
+                }
+            }.onFailure { error ->
+                _uiState.update {
+                    it.copy(
+                        isUpdatingAccount = false,
+                        errorMessage = error.readableMessage("账号信息更新失败。"),
+                    )
+                }
+            }
+        }
+    }
+
     fun consumeMessage() {
         _uiState.update { it.copy(errorMessage = null, infoMessage = null) }
     }
@@ -282,6 +370,9 @@ class MoodNestViewModel(
                         reminderConfig = preferences.reminder,
                         accessToken = preferences.accessToken,
                         currentUser = preferences.currentUser,
+                        accountDraft = state.accountDraft.copy(
+                            displayName = preferences.currentUser?.displayName ?: state.accountDraft.displayName,
+                        ),
                     )
                 }
                 if (preferences.accessToken.isNullOrBlank() || preferences.currentUser == null) {
@@ -314,15 +405,58 @@ class MoodNestViewModel(
 
     private fun handleRepositoryFailure(error: Throwable, fallbackMessage: String) {
         if (error is HttpException && error.code() == 401) {
-            logout()
-            _uiState.update { it.copy(errorMessage = "登录状态已过期，请重新登录。") }
+            expireSession(error.readableMessage("登录状态已失效，请重新登录。"))
             return
         }
         _uiState.update { it.copy(errorMessage = error.readableMessage(fallbackMessage)) }
     }
+
+    private fun expireSession(message: String) {
+        viewModelScope.launch {
+            runCatching {
+                authRepository.logout()
+                moodRepository.clearLocalCache()
+            }
+            onSessionTokenChanged(null)
+            hasRefreshedForSession = false
+            _uiState.update {
+                MoodNestUiState(
+                    authMode = AuthMode.Login,
+                    errorMessage = message,
+                )
+            }
+        }
+    }
 }
 
+private val apiErrorJson = Json { ignoreUnknownKeys = true }
+
 private fun Throwable.readableMessage(fallback: String): String {
-    val message = message?.takeIf { it.isNotBlank() } ?: return fallback
-    return if (message.startsWith("HTTP 401")) "登录状态已过期，请重新登录。" else message
+    if (this is HttpException) {
+        extractHttpErrorDetail()?.let { return it }
+    }
+    return message?.takeIf { it.isNotBlank() } ?: fallback
+}
+
+private fun HttpException.extractHttpErrorDetail(): String? {
+    val body = response()?.errorBody()?.string()?.takeIf { it.isNotBlank() } ?: return null
+    val detail = runCatching {
+        apiErrorJson.parseToJsonElement(body).jsonObject["detail"]
+    }.getOrNull() ?: return null
+    return detail.toReadableApiMessage()
+}
+
+private fun JsonElement?.toReadableApiMessage(): String? = when (this) {
+    is JsonPrimitive -> contentOrNull
+    is JsonObject -> this["msg"]?.jsonPrimitive?.contentOrNull
+    is JsonArray -> firstNotNullOfOrNull { item -> item.toReadableApiMessage() }
+    else -> null
+}?.takeIf { it.isNotBlank() }
+
+private fun AuthMode.incompleteFormMessage(): String {
+    return if (this == AuthMode.Login) "请先填写完整的登录信息。" else "请先填写完整的注册信息。"
+}
+
+private fun AuthMode.failureMessage(): String {
+    return if (this == AuthMode.Login) "登录失败，请稍后再试。" else "注册失败，请稍后再试。"
 }

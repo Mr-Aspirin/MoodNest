@@ -1,6 +1,8 @@
 from datetime import date
 from statistics import mean
 
+from fastapi import HTTPException, status
+
 from app.chains.context.mood_context import MoodContextBuilder
 from app.core.langchain_config import LangChainConfig
 from app.models.analysis import EmotionAnalysis
@@ -51,6 +53,12 @@ class MoodEntryService:
 
     def list_entries(self, user: User, target_date: date | None = None, limit: int = 30) -> list[MoodEntry]:
         return self.repository.list_recent(user=user, limit=limit, target_date=target_date)
+
+    def delete_entry(self, user: User, entry_id: int) -> None:
+        entry = self.repository.get_by_id(user=user, entry_id=entry_id)
+        if entry is None:
+            raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail="记录不存在或已删除。")
+        self.repository.delete(entry)
 
     def build_trend_summary(self, user: User, days: int) -> TrendSummary:
         entries = self.repository.get_trend_window(user=user, days=days)

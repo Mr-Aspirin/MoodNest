@@ -33,6 +33,15 @@ class UserRepository:
         self.db.refresh(user)
         return user
 
+    def update_profile(self, user: User, display_name: str, password_hash: str | None = None) -> User:
+        user.display_name = display_name.strip()
+        if password_hash is not None:
+            user.password_hash = password_hash
+        self.db.add(user)
+        self.db.commit()
+        self.db.refresh(user)
+        return user
+
     def assign_orphaned_data_to_user(self, user_id: int) -> None:
         self.db.query(MoodEntry).filter(MoodEntry.user_id.is_(None)).update(
             {MoodEntry.user_id: user_id},

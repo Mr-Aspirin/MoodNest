@@ -9,7 +9,7 @@ enum class MoodNestTab(val title: String) {
     Journal("记录"),
     History("历史"),
     Trends("趋势"),
-    Reminder("提醒"),
+    Settings("设置"),
 }
 
 enum class AuthMode(val title: String) {
@@ -29,11 +29,18 @@ data class AuthDraft(
     val password: String = "",
 )
 
+data class AccountDraft(
+    val displayName: String = "",
+    val currentPassword: String = "",
+    val newPassword: String = "",
+)
+
 data class MoodNestUiState(
     val currentUser: AuthUser? = null,
     val accessToken: String? = null,
     val authMode: AuthMode = AuthMode.Login,
     val authDraft: AuthDraft = AuthDraft(),
+    val accountDraft: AccountDraft = AccountDraft(),
     val selectedTab: MoodNestTab = MoodNestTab.Journal,
     val draft: EntryDraft = EntryDraft(),
     val entries: List<MoodEntry> = emptyList(),
@@ -45,6 +52,8 @@ data class MoodNestUiState(
     val isAuthenticating: Boolean = false,
     val isLoading: Boolean = false,
     val isSubmitting: Boolean = false,
+    val isDeletingEntry: Boolean = false,
+    val isUpdatingAccount: Boolean = false,
     val errorMessage: String? = null,
     val infoMessage: String? = null,
 ) {
