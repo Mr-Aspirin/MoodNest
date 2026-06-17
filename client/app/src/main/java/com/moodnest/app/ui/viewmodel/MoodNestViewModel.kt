@@ -205,6 +205,10 @@ class MoodNestViewModel(
             _uiState.update { it.copy(errorMessage = "先写下一点今天的感受吧。") }
             return
         }
+        if (state.draft.selectedTags.isEmpty()) {
+            _uiState.update { it.copy(errorMessage = "请至少选择一个情绪标签。") }
+            return
+        }
         viewModelScope.launch {
             _uiState.update { it.copy(isSubmitting = true, errorMessage = null) }
             runCatching {

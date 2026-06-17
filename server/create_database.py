@@ -10,6 +10,7 @@ def main() -> None:
         f"@{settings.mysql_host}:{settings.mysql_port}/mysql?charset=utf8mb4"
     )
     engine = create_engine(admin_url, future=True)
+
     with engine.begin() as connection:
         connection.execute(
             text(
@@ -17,6 +18,8 @@ def main() -> None:
                 "CHARACTER SET utf8mb4 COLLATE utf8mb4_unicode_ci"
             )
         )
+
+    print(f"Database `{settings.mysql_database}` is ready.")
 
 
 if __name__ == "__main__":

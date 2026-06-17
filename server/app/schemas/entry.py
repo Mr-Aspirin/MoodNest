@@ -15,12 +15,15 @@ class AnalysisPayload(BaseModel):
 class MoodEntryCreate(BaseModel):
     content: str = Field(min_length=1, max_length=3000)
     mood_score: int = Field(ge=1, le=10)
-    emotion_tags: list[str] = Field(default_factory=list, max_length=5)
+    emotion_tags: list[str] = Field(min_length=1, max_length=5)
 
     @field_validator("emotion_tags")
     @classmethod
     def normalize_tags(cls, value: list[str]) -> list[str]:
-        return [tag.strip() for tag in value if tag.strip()]
+        normalized = [tag.strip() for tag in value if tag.strip()]
+        if not normalized:
+            raise ValueError("请至少选择一个情绪标签。")
+        return normalized
 
 
 class MoodEntryResponse(BaseModel):

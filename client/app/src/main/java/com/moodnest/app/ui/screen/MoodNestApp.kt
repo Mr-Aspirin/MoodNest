@@ -1,11 +1,10 @@
 package com.moodnest.app.ui.screen
 
 import android.Manifest
-import android.app.DatePickerDialog
-import android.app.TimePickerDialog
 import android.content.Intent
 import android.content.pm.PackageManager
 import android.provider.Settings
+import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
@@ -20,24 +19,31 @@ import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.navigationBars
 import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.outlined.Logout
 import androidx.compose.material.icons.outlined.AutoGraph
 import androidx.compose.material.icons.outlined.Bookmarks
-import androidx.compose.material.icons.outlined.Edit
+import androidx.compose.material.icons.outlined.CalendarMonth
 import androidx.compose.material.icons.outlined.EditNote
-import androidx.compose.material.icons.outlined.Lock
+import androidx.compose.material.icons.outlined.Notifications
+import androidx.compose.material.icons.outlined.NotificationsNone
 import androidx.compose.material.icons.outlined.PersonOutline
 import androidx.compose.material.icons.outlined.Refresh
 import androidx.compose.material.icons.outlined.Settings
+import androidx.compose.material.icons.automirrored.outlined.TrendingDown
+import androidx.compose.material.icons.automirrored.outlined.TrendingFlat
+import androidx.compose.material.icons.automirrored.outlined.TrendingUp
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Button
+import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.CenterAlignedTopAppBar
 import androidx.compose.material3.CircularProgressIndicator
+import androidx.compose.material3.DatePicker
+import androidx.compose.material3.DatePickerDialog
 import androidx.compose.material3.ExperimentalMaterial3Api
-import androidx.compose.material3.FilterChip
 import androidx.compose.material3.FilledTonalButton
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
@@ -46,16 +52,23 @@ import androidx.compose.material3.NavigationBar
 import androidx.compose.material3.NavigationBarItem
 import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.OutlinedTextField
+import androidx.compose.material3.OutlinedTextFieldDefaults
 import androidx.compose.material3.Scaffold
 import androidx.compose.material3.SingleChoiceSegmentedButtonRow
 import androidx.compose.material3.SegmentedButton
 import androidx.compose.material3.SegmentedButtonDefaults
 import androidx.compose.material3.SnackbarHost
 import androidx.compose.material3.SnackbarHostState
+import androidx.compose.material3.SnackbarVisuals
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Switch
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
+import androidx.compose.material3.TimeInput
+import androidx.compose.material3.TimePickerDialog
+import androidx.compose.material3.TopAppBarDefaults
+import androidx.compose.material3.rememberDatePickerState
+import androidx.compose.material3.rememberTimePickerState
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
@@ -65,6 +78,7 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.input.PasswordVisualTransformation
 import androidx.compose.ui.unit.dp
 import androidx.core.content.ContextCompat
@@ -72,8 +86,11 @@ import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.moodnest.app.model.AuthUser
 import com.moodnest.app.model.MoodEntry
 import com.moodnest.app.model.ReminderConfig
-import com.moodnest.app.ui.components.EmotionDistributionChips
+import com.moodnest.app.model.TrendSummary
 import com.moodnest.app.ui.components.MetricPill
+import com.moodnest.app.ui.components.MoodNestSnackbar
+import com.moodnest.app.ui.components.MoodResponseCard
+import com.moodnest.app.ui.components.MoodResponseContent
 import com.moodnest.app.ui.components.PreferenceActionRow
 import com.moodnest.app.ui.components.ScoreSelector
 import com.moodnest.app.ui.components.SectionCard
@@ -85,11 +102,15 @@ import com.moodnest.app.ui.state.AuthMode
 import com.moodnest.app.ui.state.MoodNestTab
 import com.moodnest.app.ui.viewmodel.MoodNestViewModel
 import com.moodnest.app.worker.ReminderScheduler
+import java.time.Instant
 import java.time.OffsetDateTime
 import java.time.LocalDate
+import java.time.LocalTime
+import java.time.ZoneId
 import java.time.format.DateTimeFormatter
+import kotlin.math.absoluteValue
 
-private val defaultTags = listOf("开心", "平静", "焦虑", "疲惫", "委屈", "孤单", "期待", "烦躁")
+private val defaultTags = listOf("开心", "平静", "焦虑", "疲惫", "委屈", "孤单", "期待", "烦躁", "释然", "紧张")
 
 @Composable
 fun MoodNestRoute(viewModel: MoodNestViewModel) {
@@ -108,7 +129,7 @@ fun MoodNestRoute(viewModel: MoodNestViewModel) {
     LaunchedEffect(uiState.errorMessage, uiState.infoMessage) {
         val message = uiState.errorMessage ?: uiState.infoMessage
         if (message != null) {
-            snackbarHostState.showSnackbar(message)
+            snackbarHostState.showSnackbar(MoodNestSnackbarVisuals(message, uiState.errorMessage != null))
             viewModel.consumeMessage()
         }
     }
@@ -167,7 +188,14 @@ private fun AuthScreen(
     onSubmit: () -> Unit,
 ) {
     Scaffold(
-        snackbarHost = { SnackbarHost(hostState = snackbarHostState) },
+        snackbarHost = {
+            SnackbarHost(hostState = snackbarHostState) { data ->
+                MoodNestSnackbar(
+                    data = data,
+                    isError = (data.visuals as? MoodNestSnackbarVisuals)?.isError == true,
+                )
+            }
+        },
         containerColor = MaterialTheme.colorScheme.background,
     ) { innerPadding ->
         Box(
@@ -181,9 +209,10 @@ private fun AuthScreen(
             SectionCard(
                 title = "心晴 MoodNest",
                 modifier = Modifier.fillMaxWidth(),
+                titleTextStyle = MaterialTheme.typography.headlineSmall,
             ) {
                 if (authMode == AuthMode.Register) {
-                    OutlinedTextField(
+                    MoodNestTextField(
                         value = authDraft.displayName,
                         onValueChange = onDisplayNameChanged,
                         modifier = Modifier.fillMaxWidth(),
@@ -191,14 +220,14 @@ private fun AuthScreen(
                         singleLine = true,
                     )
                 }
-                OutlinedTextField(
+                MoodNestTextField(
                     value = authDraft.email,
                     onValueChange = onEmailChanged,
                     modifier = Modifier.fillMaxWidth(),
                     label = { Text("邮箱") },
                     singleLine = true,
                 )
-                OutlinedTextField(
+                MoodNestTextField(
                     value = authDraft.password,
                     onValueChange = onPasswordChanged,
                     modifier = Modifier.fillMaxWidth(),
@@ -207,7 +236,7 @@ private fun AuthScreen(
                     visualTransformation = PasswordVisualTransformation(),
                 )
                 if (authMode == AuthMode.Register) {
-                    OutlinedTextField(
+                    MoodNestTextField(
                         value = authDraft.confirmPassword,
                         onValueChange = onConfirmPasswordChanged,
                         modifier = Modifier.fillMaxWidth(),
@@ -296,10 +325,21 @@ private fun MoodNestApp(
     }
 
     Scaffold(
-        snackbarHost = { SnackbarHost(hostState = snackbarHostState) },
+        snackbarHost = {
+            SnackbarHost(hostState = snackbarHostState) { data ->
+                MoodNestSnackbar(
+                    data = data,
+                    isError = (data.visuals as? MoodNestSnackbarVisuals)?.isError == true,
+                )
+            }
+        },
         containerColor = MaterialTheme.colorScheme.background,
         topBar = {
             CenterAlignedTopAppBar(
+                colors = TopAppBarDefaults.topAppBarColors(
+                    containerColor = MaterialTheme.colorScheme.background,
+                    scrolledContainerColor = MaterialTheme.colorScheme.background,
+                ),
                 title = { Text(title) },
                 actions = {
                     if (uiState.selectedTab != MoodNestTab.Settings) {
@@ -314,7 +354,11 @@ private fun MoodNestApp(
             )
         },
         bottomBar = {
-            NavigationBar(windowInsets = WindowInsets.navigationBars) {
+            NavigationBar(
+                containerColor = MaterialTheme.colorScheme.surface,
+                tonalElevation = 0.dp,
+                windowInsets = WindowInsets.navigationBars,
+            ) {
                 val items = listOf(
                     MoodNestTab.Journal to Icons.Outlined.EditNote,
                     MoodNestTab.History to Icons.Outlined.Bookmarks,
@@ -406,20 +450,28 @@ private fun JournalScreen(
     ) {
         item {
             SectionCard(
-                title = greetingForUser(currentUser),
-                titleTextStyle = MaterialTheme.typography.headlineSmall,
+                title = greetingTitleForUser(currentUser),
+                titleTextStyle = MaterialTheme.typography.headlineMedium,
             ) {
+                Text(
+                    text = "现在的状态",
+                    style = MaterialTheme.typography.titleMedium,
+                )
                 ScoreSelector(selectedScore = draft.moodScore, onScoreSelected = onScoreSelected)
-                Text("给此刻的感受贴上标签", style = MaterialTheme.typography.titleMedium)
+                Text(
+                    text = "此刻更接近哪些感受",
+                    style = MaterialTheme.typography.titleMedium,
+                )
                 TagSelector(tags = defaultTags, selectedTags = draft.selectedTags, onTagClick = onTagClick)
-                OutlinedTextField(
+                MoodNestTextField(
                     value = draft.content,
                     onValueChange = onContentChanged,
                     modifier = Modifier
                         .fillMaxWidth()
-                        .height(180.dp),
+                        .height(188.dp),
                     label = { Text("写下今天的感受") },
                     placeholder = { Text("写下今天发生的事和你的感受") },
+                    minLines = 6,
                 )
                 Button(
                     onClick = onSubmit,
@@ -432,27 +484,7 @@ private fun JournalScreen(
         }
         latestEntry?.let { entry ->
             item {
-                SectionCard(
-                    title = "Mood 的回应",
-                    subtitle = entry.analysis.summary,
-                ) {
-                    FlowRow(
-                        horizontalArrangement = Arrangement.spacedBy(10.dp),
-                        verticalArrangement = Arrangement.spacedBy(10.dp),
-                    ) {
-                        MetricPill(label = "主情绪", value = entry.analysis.primaryEmotion)
-                        MetricPill(label = "强度", value = entry.analysis.intensity)
-                    }
-                    Text(
-                        text = entry.analysis.comfortMessage,
-                        style = MaterialTheme.typography.bodyLarge,
-                    )
-                    Text(
-                        text = "建议：${entry.analysis.suggestions.joinToString(" · ")}",
-                        style = MaterialTheme.typography.bodyMedium,
-                        color = MaterialTheme.colorScheme.onSurfaceVariant,
-                    )
-                }
+                MoodResponseCard(content = entry.toMoodResponseContent())
             }
         }
     }
@@ -470,7 +502,8 @@ private fun HistoryScreen(
     onDeleteEntry: (Int) -> Unit,
 ) {
     var pendingDeleteEntry by remember { mutableStateOf<MoodEntry?>(null) }
-    val context = LocalContext.current
+    var showDatePicker by remember { mutableStateOf(false) }
+    val selectedDate = historyDateFilter.toLocalDateOrNull() ?: LocalDate.now()
 
     Box(modifier = Modifier.fillMaxSize()) {
         LazyColumn(
@@ -480,111 +513,88 @@ private fun HistoryScreen(
         ) {
             item {
                 SectionCard(
-                    title = "按日期查看",
-                    subtitle = historyDateFilter.takeIf { it.isNotBlank() },
+                    title = "筛选记录",
                 ) {
                     FlowRow(
-                        horizontalArrangement = Arrangement.spacedBy(8.dp),
-                        verticalArrangement = Arrangement.spacedBy(8.dp),
+                        horizontalArrangement = Arrangement.spacedBy(10.dp),
+                        verticalArrangement = Arrangement.spacedBy(10.dp),
                     ) {
-                        Button(
-                            onClick = {
-                                val initialDate = historyDateFilter.toLocalDateOrNull() ?: LocalDate.now()
-                                DatePickerDialog(
-                                    context,
-                                    { _, year, month, dayOfMonth ->
-                                        val selectedDate = LocalDate.of(year, month + 1, dayOfMonth).toString()
-                                        onHistoryDateFilterChanged(selectedDate)
-                                        onApplyHistoryDateFilter()
-                                    },
-                                    initialDate.year,
-                                    initialDate.monthValue - 1,
-                                    initialDate.dayOfMonth,
-                                ).show()
-                            },
-                        ) {
-                            Text(if (historyDateFilter.isBlank()) "选择日期" else "重新选择")
-                        }
+                        HistoryFilterChip(
+                            title = historyDateFilter.takeIf { it.isNotBlank() } ?: "选择日期",
+                            icon = Icons.Outlined.CalendarMonth,
+                            onClick = { showDatePicker = true },
+                        )
                         FilledTonalButton(onClick = onUseTodayHistoryFilter) {
                             Text("今天")
                         }
-                        TextButton(onClick = onClearHistoryDateFilter) {
-                            Text("清空")
+                        if (historyDateFilter.isNotBlank()) {
+                            TextButton(onClick = onClearHistoryDateFilter) {
+                                Text("清空")
+                            }
                         }
                     }
                     Text(
-                        text = "共 ${entries.size} 条记录",
-                        style = MaterialTheme.typography.bodyMedium,
+                        text = "共 ${entries.size} 条",
+                        style = MaterialTheme.typography.bodySmall,
                         color = MaterialTheme.colorScheme.onSurfaceVariant,
                     )
                 }
             }
             if (entries.isEmpty()) {
                 item {
-                    SectionCard(title = "暂无记录") {}
+                    SectionCard(title = "这一天还没有留下记录") {}
                 }
             } else {
                 items(entries, key = { it.id }) { entry ->
-                    SectionCard(
-                        title = formatDateTime(entry.createdAt),
-                        subtitle = "评分 ${entry.moodScore}/10 · ${entry.emotionTags.joinToString(" / ")}",
-                    ) {
-                        Text(entry.content, style = MaterialTheme.typography.bodyLarge)
-                        Text(
-                            text = "Mood 看到的是：${entry.analysis.summary}",
-                            style = MaterialTheme.typography.bodyMedium,
-                            color = MaterialTheme.colorScheme.onSurfaceVariant,
-                        )
-                        Text(
-                            entry.analysis.comfortMessage,
-                            style = MaterialTheme.typography.bodyMedium,
-                            color = MaterialTheme.colorScheme.onSurfaceVariant,
-                        )
-                        Row(
-                            modifier = Modifier.fillMaxWidth(),
-                            horizontalArrangement = Arrangement.End,
-                        ) {
-                            TextButton(
-                                onClick = { pendingDeleteEntry = entry },
-                                enabled = !isDeletingEntry,
-                            ) {
-                                Text(if (isDeletingEntry) "删除中..." else "删除记录")
-                            }
-                        }
-                    }
+                    HistoryEntryCard(
+                        entry = entry,
+                        isDeletingEntry = isDeletingEntry,
+                        onDelete = { pendingDeleteEntry = entry },
+                    )
                 }
             }
         }
 
         pendingDeleteEntry?.let { entry ->
-            AlertDialog(
+            MoodNestDialog(
                 onDismissRequest = { pendingDeleteEntry = null },
-                title = { Text("删除这条记录？") },
-                text = { Text("删除后将无法恢复，这条情绪记录和对应分析也会一起删除。") },
+                title = "删除这条记录？",
+                text = "删除后，这条情绪记录和对应分析会一起移除。",
                 confirmButton = {
                     Button(
                         onClick = {
-                            onDeleteEntry(entry.id)
-                            pendingDeleteEntry = null
-                        },
-                        enabled = !isDeletingEntry,
-                    ) {
-                        Text("确认删除")
-                    }
-                },
-                dismissButton = {
-                    TextButton(onClick = { pendingDeleteEntry = null }) {
-                        Text("取消")
-                    }
+                        onDeleteEntry(entry.id)
+                        pendingDeleteEntry = null
+                    },
+                    enabled = !isDeletingEntry,
+                    colors = ButtonDefaults.buttonColors(
+                        containerColor = MaterialTheme.colorScheme.surfaceVariant,
+                        contentColor = MaterialTheme.colorScheme.onSurface,
+                    ),
+                ) {
+                    Text("确认删除")
+                }
                 },
             )
         }
+    }
+
+    if (showDatePicker) {
+        MoodNestDatePickerDialog(
+            initialDate = selectedDate,
+            onDismissRequest = { showDatePicker = false },
+            onConfirm = { date ->
+                onHistoryDateFilterChanged(date.toString())
+                onApplyHistoryDateFilter()
+                showDatePicker = false
+            },
+        )
     }
 }
 
 @Composable
 private fun TrendsScreen(
-    trendSummary: com.moodnest.app.model.TrendSummary?,
+    trendSummary: TrendSummary?,
     trendDays: Int,
     onTrendDaysSelected: (Int) -> Unit,
 ) {
@@ -593,10 +603,10 @@ private fun TrendsScreen(
         contentPadding = PaddingValues(horizontal = 20.dp, vertical = 16.dp),
         verticalArrangement = Arrangement.spacedBy(16.dp),
     ) {
-            item {
-                SectionCard(
-                    title = "查看周期",
-                ) {
+        item {
+            SectionCard(
+                title = "查看周期",
+            ) {
                 SingleChoiceSegmentedButtonRow(modifier = Modifier.fillMaxWidth()) {
                     listOf(7, 14, 30).forEachIndexed { index, day ->
                         SegmentedButton(
@@ -612,25 +622,15 @@ private fun TrendsScreen(
         }
         if (trendSummary == null) {
             item {
-                SectionCard(title = "暂无趋势数据") {}
+                SectionCard(title = "还没有足够的数据") {}
             }
         } else {
             item {
-                SectionCard(title = "评分走势", subtitle = "最近 ${trendSummary.dateRangeDays} 天") {
-                    FlowRow(
-                        horizontalArrangement = Arrangement.spacedBy(10.dp),
-                        verticalArrangement = Arrangement.spacedBy(10.dp),
-                    ) {
-                        MetricPill("平均分", trendSummary.averageMoodScore.toString())
-                        MetricPill("变化", trendSummary.moodChange.toString())
-                        MetricPill("主情绪", trendSummary.dominantEmotion)
-                    }
-                    TrendLineChart(points = trendSummary.scoreSeries)
-                }
+                TrendInsightCard(trendSummary)
             }
             item {
-                SectionCard(title = "情绪分布") {
-                    EmotionDistributionChips(distribution = trendSummary.emotionDistribution)
+                SectionCard(title = "评分走势") {
+                    TrendLineChart(points = trendSummary.scoreSeries)
                 }
             }
         }
@@ -655,6 +655,7 @@ private fun SettingsScreen(
     var showDisplayNameDialog by remember { mutableStateOf(false) }
     var showPasswordDialog by remember { mutableStateOf(false) }
     var showReminderLabelDialog by remember { mutableStateOf(false) }
+    var showReminderTimeDialog by remember { mutableStateOf(false) }
     var draftDisplayName by remember(currentUser?.displayName) { mutableStateOf(currentUser?.displayName.orEmpty()) }
     var currentPasswordInput by remember { mutableStateOf("") }
     var newPasswordInput by remember { mutableStateOf("") }
@@ -666,7 +667,6 @@ private fun SettingsScreen(
                 context,
                 Manifest.permission.POST_NOTIFICATIONS,
             ) == PackageManager.PERMISSION_GRANTED
-
     LazyColumn(
         modifier = Modifier.fillMaxSize(),
         contentPadding = PaddingValues(horizontal = 20.dp, vertical = 16.dp),
@@ -674,29 +674,52 @@ private fun SettingsScreen(
     ) {
         item {
             SectionCard(
-                title = "账号管理",
+                title = "账号",
             ) {
-                Row(
-                    horizontalArrangement = Arrangement.spacedBy(12.dp),
-                    verticalAlignment = Alignment.CenterVertically,
+                Surface(
+                    color = MaterialTheme.colorScheme.secondaryContainer.copy(alpha = 0.45f),
+                    shape = MaterialTheme.shapes.medium,
                 ) {
-                    Icon(Icons.Outlined.PersonOutline, contentDescription = null)
-                    Column {
-                        Text(
-                            text = currentUser?.displayName ?: "当前账号",
-                            style = MaterialTheme.typography.titleMedium,
-                        )
-                        Text(
-                            text = currentUser?.email ?: "",
-                            style = MaterialTheme.typography.bodyMedium,
-                            color = MaterialTheme.colorScheme.onSurfaceVariant,
-                        )
+                    Row(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .padding(horizontal = 16.dp, vertical = 14.dp),
+                        horizontalArrangement = Arrangement.spacedBy(14.dp),
+                        verticalAlignment = Alignment.CenterVertically,
+                    ) {
+                        Surface(
+                            modifier = Modifier,
+                            shape = MaterialTheme.shapes.medium,
+                            color = MaterialTheme.colorScheme.primaryContainer,
+                        ) {
+                            Box(
+                                modifier = Modifier.padding(horizontal = 14.dp, vertical = 12.dp),
+                                contentAlignment = Alignment.Center,
+                            ) {
+                                Icon(
+                                    Icons.Outlined.PersonOutline,
+                                    contentDescription = null,
+                                    tint = MaterialTheme.colorScheme.primary,
+                                )
+                            }
+                        }
+                        Column(verticalArrangement = Arrangement.spacedBy(2.dp)) {
+                            Text(
+                                text = currentUser?.displayName ?: "当前账号",
+                                style = MaterialTheme.typography.titleLarge,
+                            )
+                            Text(
+                                text = currentUser?.email ?: "",
+                                style = MaterialTheme.typography.bodyMedium,
+                                color = MaterialTheme.colorScheme.onSurfaceVariant,
+                            )
+                        }
                     }
                 }
                 PreferenceActionRow(
                     title = "修改昵称",
                     supportingText = currentUser?.displayName ?: "未设置昵称",
-                    trailingText = "编辑",
+                    trailingText = "前往",
                     onClick = {
                         draftDisplayName = currentUser?.displayName ?: accountDraft.displayName
                         showDisplayNameDialog = true
@@ -713,59 +736,64 @@ private fun SettingsScreen(
                         showPasswordDialog = true
                     },
                 )
-                Row(
+                OutlinedButton(
+                    onClick = onLogout,
                     modifier = Modifier.fillMaxWidth(),
-                    horizontalArrangement = Arrangement.End,
+                    border = BorderStroke(1.dp, MaterialTheme.colorScheme.outline.copy(alpha = 0.28f)),
                 ) {
-                    TextButton(onClick = onLogout) {
-                        Icon(Icons.AutoMirrored.Outlined.Logout, contentDescription = null)
-                        Text("退出登录")
-                    }
+                    Icon(Icons.AutoMirrored.Outlined.Logout, contentDescription = null)
+                    Text("退出登录")
                 }
             }
         }
         item {
             SectionCard(
-                title = "提醒设置",
+                title = "每日提醒",
             ) {
                 Row(
                     modifier = Modifier.fillMaxWidth(),
                     horizontalArrangement = Arrangement.SpaceBetween,
                     verticalAlignment = Alignment.CenterVertically,
                 ) {
-                    Column {
-                        Text("开启提醒", style = MaterialTheme.typography.titleMedium)
-                        Text(
-                            text = if (draftReminder.enabled) "已开启每日提醒" else "当前已关闭提醒",
-                            style = MaterialTheme.typography.bodyMedium,
-                            color = MaterialTheme.colorScheme.onSurfaceVariant,
-                        )
-                    }
+                    Text("开启提醒", style = MaterialTheme.typography.titleMedium)
                     Switch(
                         checked = draftReminder.enabled,
                         onCheckedChange = { draftReminder = draftReminder.copy(enabled = it) },
                     )
                 }
+                Surface(
+                    color = MaterialTheme.colorScheme.secondaryContainer.copy(alpha = 0.32f),
+                    shape = MaterialTheme.shapes.medium,
+                ) {
+                    Row(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .padding(horizontal = 16.dp, vertical = 14.dp),
+                        horizontalArrangement = Arrangement.spacedBy(14.dp),
+                        verticalAlignment = Alignment.CenterVertically,
+                    ) {
+                        Icon(
+                            imageVector = if (draftReminder.enabled) Icons.Outlined.Notifications else Icons.Outlined.NotificationsNone,
+                            contentDescription = null,
+                            tint = MaterialTheme.colorScheme.primary,
+                        )
+                        Text(
+                            text = if (notificationsGranted) "通知权限已开启" else "通知权限未开启",
+                            style = MaterialTheme.typography.bodyMedium,
+                            color = MaterialTheme.colorScheme.onSurfaceVariant,
+                        )
+                    }
+                }
                 PreferenceActionRow(
                     title = "提醒时间",
                     supportingText = "每天提醒一次",
                     trailingText = formatTime(draftReminder.hour, draftReminder.minute),
-                    onClick = {
-                        TimePickerDialog(
-                            context,
-                            { _, hour, minute ->
-                                draftReminder = draftReminder.copy(hour = hour, minute = minute)
-                            },
-                            draftReminder.hour,
-                            draftReminder.minute,
-                            true,
-                        ).show()
-                    },
+                    onClick = { showReminderTimeDialog = true },
                 )
                 PreferenceActionRow(
                     title = "提醒文案",
                     supportingText = draftReminder.label,
-                    trailingText = "编辑",
+                    trailingText = "前往",
                     onClick = {
                         reminderLabelInput = draftReminder.label
                         showReminderLabelDialog = true
@@ -809,11 +837,11 @@ private fun SettingsScreen(
     }
 
     if (showDisplayNameDialog) {
-        AlertDialog(
+        MoodNestDialog(
             onDismissRequest = { showDisplayNameDialog = false },
-            title = { Text("修改昵称") },
-            text = {
-                OutlinedTextField(
+            title = "修改昵称",
+            content = {
+                MoodNestTextField(
                     value = draftDisplayName,
                     onValueChange = { draftDisplayName = it },
                     modifier = Modifier.fillMaxWidth(),
@@ -835,21 +863,16 @@ private fun SettingsScreen(
                     Text(if (isUpdatingAccount) "保存中..." else "保存")
                 }
             },
-            dismissButton = {
-                TextButton(onClick = { showDisplayNameDialog = false }) {
-                    Text("取消")
-                }
-            },
         )
     }
 
     if (showPasswordDialog) {
-        AlertDialog(
+        MoodNestDialog(
             onDismissRequest = { showPasswordDialog = false },
-            title = { Text("修改密码") },
-            text = {
+            title = "修改密码",
+            content = {
                 Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
-                    OutlinedTextField(
+                    MoodNestTextField(
                         value = currentPasswordInput,
                         onValueChange = { currentPasswordInput = it },
                         modifier = Modifier.fillMaxWidth(),
@@ -857,7 +880,7 @@ private fun SettingsScreen(
                         singleLine = true,
                         visualTransformation = PasswordVisualTransformation(),
                     )
-                    OutlinedTextField(
+                    MoodNestTextField(
                         value = newPasswordInput,
                         onValueChange = { newPasswordInput = it },
                         modifier = Modifier.fillMaxWidth(),
@@ -865,7 +888,7 @@ private fun SettingsScreen(
                         singleLine = true,
                         visualTransformation = PasswordVisualTransformation(),
                     )
-                    OutlinedTextField(
+                    MoodNestTextField(
                         value = confirmPasswordInput,
                         onValueChange = { confirmPasswordInput = it },
                         modifier = Modifier.fillMaxWidth(),
@@ -903,20 +926,15 @@ private fun SettingsScreen(
                     Text(if (isUpdatingAccount) "提交中..." else "更新密码")
                 }
             },
-            dismissButton = {
-                TextButton(onClick = { showPasswordDialog = false }) {
-                    Text("取消")
-                }
-            },
         )
     }
 
     if (showReminderLabelDialog) {
-        AlertDialog(
+        MoodNestDialog(
             onDismissRequest = { showReminderLabelDialog = false },
-            title = { Text("编辑提醒文案") },
-            text = {
-                OutlinedTextField(
+            title = "编辑提醒文案",
+            content = {
+                MoodNestTextField(
                     value = reminderLabelInput,
                     onValueChange = { reminderLabelInput = it },
                     modifier = Modifier.fillMaxWidth(),
@@ -934,17 +952,317 @@ private fun SettingsScreen(
                     Text("保存")
                 }
             },
-            dismissButton = {
-                TextButton(onClick = { showReminderLabelDialog = false }) {
-                    Text("取消")
-                }
+        )
+    }
+
+    if (showReminderTimeDialog) {
+        MoodNestTimePickerDialog(
+            initialTime = LocalTime.of(draftReminder.hour, draftReminder.minute),
+            onDismissRequest = { showReminderTimeDialog = false },
+            onConfirm = { time ->
+                draftReminder = draftReminder.copy(hour = time.hour, minute = time.minute)
+                showReminderTimeDialog = false
             },
         )
     }
 }
 
-private fun greetingForUser(currentUser: AuthUser?): String {
-    return "晚上好，${currentUser?.displayName ?: "你"}。今天想先从哪里说起？"
+@Composable
+private fun MoodNestTextField(
+    value: String,
+    onValueChange: (String) -> Unit,
+    modifier: Modifier = Modifier,
+    label: @Composable (() -> Unit)? = null,
+    placeholder: @Composable (() -> Unit)? = null,
+    singleLine: Boolean = false,
+    minLines: Int = 1,
+    visualTransformation: androidx.compose.ui.text.input.VisualTransformation =
+        androidx.compose.ui.text.input.VisualTransformation.None,
+) {
+    OutlinedTextField(
+        value = value,
+        onValueChange = onValueChange,
+        modifier = modifier,
+        label = label,
+        placeholder = placeholder,
+        singleLine = singleLine,
+        minLines = minLines,
+        visualTransformation = visualTransformation,
+        shape = MaterialTheme.shapes.medium,
+        colors = OutlinedTextFieldDefaults.colors(
+            unfocusedContainerColor = MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.26f),
+            focusedContainerColor = MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.26f),
+            unfocusedBorderColor = MaterialTheme.colorScheme.outline.copy(alpha = 0.24f),
+            focusedBorderColor = MaterialTheme.colorScheme.primary,
+        ),
+    )
+}
+
+@Composable
+private fun MoodNestDialog(
+    onDismissRequest: () -> Unit,
+    title: String,
+    text: String? = null,
+    content: @Composable (() -> Unit)? = null,
+    confirmButton: @Composable () -> Unit,
+) {
+    AlertDialog(
+        onDismissRequest = onDismissRequest,
+        title = { Text(title, style = MaterialTheme.typography.titleLarge) },
+        text = {
+            if (content != null) {
+                content()
+            } else if (text != null) {
+                Text(
+                    text = text,
+                    style = MaterialTheme.typography.bodyMedium,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                )
+            }
+        },
+        confirmButton = confirmButton,
+        dismissButton = {
+            TextButton(onClick = onDismissRequest) {
+                Text("取消")
+            }
+        },
+        shape = MaterialTheme.shapes.large,
+        containerColor = MaterialTheme.colorScheme.surface,
+        tonalElevation = 0.dp,
+    )
+}
+
+@OptIn(ExperimentalMaterial3Api::class)
+@Composable
+private fun MoodNestDatePickerDialog(
+    initialDate: LocalDate,
+    onDismissRequest: () -> Unit,
+    onConfirm: (LocalDate) -> Unit,
+) {
+    val initialMillis = initialDate
+        .atStartOfDay(ZoneId.systemDefault())
+        .toInstant()
+        .toEpochMilli()
+    val datePickerState = rememberDatePickerState(initialSelectedDateMillis = initialMillis)
+
+    DatePickerDialog(
+        onDismissRequest = onDismissRequest,
+        confirmButton = {
+            Button(
+                onClick = {
+                    val millis = datePickerState.selectedDateMillis ?: initialMillis
+                    val date = Instant.ofEpochMilli(millis)
+                        .atZone(ZoneId.systemDefault())
+                        .toLocalDate()
+                    onConfirm(date)
+                },
+            ) {
+                Text("确定")
+            }
+        },
+        dismissButton = {
+            TextButton(onClick = onDismissRequest) {
+                Text("取消")
+            }
+        },
+        shape = MaterialTheme.shapes.large,
+    ) {
+        DatePicker(
+            state = datePickerState,
+            title = null,
+            headline = null,
+            showModeToggle = false,
+        )
+    }
+}
+
+@OptIn(ExperimentalMaterial3Api::class)
+@Composable
+private fun MoodNestTimePickerDialog(
+    initialTime: LocalTime,
+    onDismissRequest: () -> Unit,
+    onConfirm: (LocalTime) -> Unit,
+) {
+    val timePickerState = rememberTimePickerState(
+        initialHour = initialTime.hour,
+        initialMinute = initialTime.minute,
+        is24Hour = true,
+    )
+
+    MoodNestDialog(
+        onDismissRequest = onDismissRequest,
+        title = "提醒时间",
+        content = {
+            TimeInput(state = timePickerState)
+        },
+        confirmButton = {
+            Button(
+                onClick = {
+                    onConfirm(LocalTime.of(timePickerState.hour, timePickerState.minute))
+                },
+            ) {
+                Text("确定")
+            }
+        }
+    )
+}
+
+@Composable
+private fun HistoryFilterChip(
+    title: String,
+    icon: androidx.compose.ui.graphics.vector.ImageVector? = null,
+    onClick: () -> Unit,
+) {
+    Surface(
+        onClick = onClick,
+        shape = MaterialTheme.shapes.medium,
+        color = MaterialTheme.colorScheme.secondaryContainer.copy(alpha = 0.45f),
+        contentColor = MaterialTheme.colorScheme.onSecondaryContainer,
+    ) {
+        Row(
+            modifier = Modifier.padding(horizontal = 14.dp, vertical = 12.dp),
+            horizontalArrangement = Arrangement.spacedBy(8.dp),
+            verticalAlignment = Alignment.CenterVertically,
+        ) {
+            icon?.let {
+                Icon(
+                    imageVector = it,
+                    contentDescription = null,
+                    modifier = Modifier.size(18.dp),
+                )
+            }
+            Text(
+                text = title,
+                style = MaterialTheme.typography.labelLarge,
+            )
+        }
+    }
+}
+
+@Composable
+private fun HistoryEntryCard(
+    entry: MoodEntry,
+    isDeletingEntry: Boolean,
+    onDelete: () -> Unit,
+) {
+    Row(
+        modifier = Modifier.fillMaxWidth(),
+        horizontalArrangement = Arrangement.spacedBy(12.dp),
+    ) {
+        Column(
+            horizontalAlignment = Alignment.CenterHorizontally,
+        ) {
+            Surface(
+                modifier = Modifier.size(12.dp),
+                shape = MaterialTheme.shapes.small,
+                color = MaterialTheme.colorScheme.primary,
+            ) {}
+            Surface(
+                modifier = Modifier
+                    .padding(top = 6.dp)
+                    .size(width = 2.dp, height = 154.dp),
+                color = MaterialTheme.colorScheme.outline.copy(alpha = 0.16f),
+            ) {}
+        }
+        SectionCard(
+            title = formatDateTime(entry.createdAt),
+            subtitle = "心情 ${entry.moodScore}/10",
+            modifier = Modifier.weight(1f),
+        ) {
+            Text(
+                text = entry.content,
+                style = MaterialTheme.typography.bodyLarge,
+            )
+            MoodResponseCard(
+                content = entry.toMoodResponseContent(),
+                title = "Mood 的回应",
+            )
+            Row(
+                modifier = Modifier.fillMaxWidth(),
+                horizontalArrangement = Arrangement.End,
+            ) {
+                TextButton(
+                    onClick = onDelete,
+                    enabled = !isDeletingEntry,
+                ) {
+                    Text(
+                        text = if (isDeletingEntry) "删除中..." else "删除",
+                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    )
+                }
+            }
+        }
+    }
+}
+
+@Composable
+private fun TrendInsightCard(trendSummary: TrendSummary) {
+    val (title, detail, icon) = when {
+        trendSummary.moodChange >= 1.0f -> Triple(
+            "这段时间整体在回升",
+            "最近几天的状态比开始时明显更好一些，主情绪更多是 ${trendSummary.dominantEmotion}。",
+            Icons.AutoMirrored.Outlined.TrendingUp,
+        )
+        trendSummary.moodChange <= -1.0f -> Triple(
+            "这段时间有些走低",
+            "最近几天的状态比开始时低了一些，主情绪更多是 ${trendSummary.dominantEmotion}。",
+            Icons.AutoMirrored.Outlined.TrendingDown,
+        )
+        else -> Triple(
+            "这段时间整体比较平稳",
+            "最近这段时间起伏不算大，主情绪更多是 ${trendSummary.dominantEmotion}。",
+            Icons.AutoMirrored.Outlined.TrendingFlat,
+        )
+    }
+    SectionCard(title = title) {
+        Surface(
+            color = MaterialTheme.colorScheme.secondaryContainer.copy(alpha = 0.42f),
+            shape = MaterialTheme.shapes.medium,
+        ) {
+            Row(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .padding(horizontal = 16.dp, vertical = 16.dp),
+                horizontalArrangement = Arrangement.spacedBy(14.dp),
+                verticalAlignment = Alignment.CenterVertically,
+            ) {
+                Icon(
+                    imageVector = icon,
+                    contentDescription = null,
+                    tint = MaterialTheme.colorScheme.primary,
+                )
+                Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
+                    Text(
+                        text = detail,
+                        style = MaterialTheme.typography.bodyLarge,
+                    )
+                }
+            }
+        }
+    }
+}
+
+private data class MoodNestSnackbarVisuals(
+    override val message: String,
+    val isError: Boolean,
+) : SnackbarVisuals {
+    override val actionLabel: String? = null
+    override val withDismissAction: Boolean = false
+    override val duration = androidx.compose.material3.SnackbarDuration.Short
+}
+
+private fun MoodEntry.toMoodResponseContent(): MoodResponseContent {
+    return MoodResponseContent(
+        summary = analysis.summary,
+        primaryEmotion = analysis.primaryEmotion,
+        intensity = analysis.intensity,
+        comfortMessage = analysis.comfortMessage,
+        suggestions = analysis.suggestions,
+    )
+}
+
+private fun greetingTitleForUser(currentUser: AuthUser?): String {
+    return "晚上好，${currentUser?.displayName ?: "你"}"
 }
 
 private fun formatDateTime(value: String): String {
@@ -956,6 +1274,10 @@ private fun formatDateTime(value: String): String {
 private fun formatTime(hour: Int, minute: Int): String {
     return "${hour.toString().padStart(2, '0')}:${minute.toString().padStart(2, '0')}"
 }
+
+private fun Float.formatOneDecimal(): String = String.format("%.1f", this)
+
+private fun Float.formatSignedOneDecimal(): String = String.format("%+.1f", this)
 
 private fun String.toLocalDateOrNull(): LocalDate? {
     return runCatching { LocalDate.parse(this) }.getOrNull()

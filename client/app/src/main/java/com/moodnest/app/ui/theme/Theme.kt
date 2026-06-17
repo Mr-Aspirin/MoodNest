@@ -74,6 +74,7 @@ fun MoodNestTheme(
     MaterialTheme(
         colorScheme = colorScheme,
         typography = Typography,
+        shapes = MoodNestShapes,
         content = content,
     )
 }
